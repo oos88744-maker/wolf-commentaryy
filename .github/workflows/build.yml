@@ -1,0 +1,463 @@
+# =====================================================
+#  Wolf Commentary - تطبيق المعلق العربي لشاشات أندرويد
+#  هذا الملف الوحيد اللي تحتاجه: يكتب كود التطبيق ويبنيه
+#  المسار: .github/workflows/build.yml
+# =====================================================
+name: Build Commentary APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Write app source
+        run: |
+          cat > settings.gradle <<'__END_OF_FILE__'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "WolfCommentary"
+          __END_OF_FILE__
+
+          cat > build.gradle <<'__END_OF_FILE__'
+          plugins {
+              id 'com.android.application' version '8.5.2'
+          }
+
+          android {
+              namespace 'com.wolf.commentary'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId 'com.wolf.commentary'
+                  minSdk 22
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+
+              signingConfigs {
+                  debug {
+                      storeFile file('wolf.jks')
+                      storePassword 'wolfpass123'
+                      keyAlias 'wolf'
+                      keyPassword 'wolfpass123'
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.media3:media3-exoplayer:1.4.1'
+              implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
+          }
+          __END_OF_FILE__
+
+          cat > gradle.properties <<'__END_OF_FILE__'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          __END_OF_FILE__
+
+          mkdir -p src/main
+          cat > src/main/AndroidManifest.xml <<'__END_OF_FILE__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+              <uses-feature android:name="android.software.leanback" android:required="false" />
+              <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+              <application
+                  android:label="@string/app_name"
+                  android:icon="@drawable/banner"
+                  android:banner="@drawable/banner"
+                  android:supportsRtl="true"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                          <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name=".CommentaryService"
+                      android:exported="true"
+                      android:label="@string/app_name"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.accessibilityservice"
+                          android:resource="@xml/accessibility_config" />
+                  </service>
+              </application>
+          </manifest>
+          __END_OF_FILE__
+
+          mkdir -p src/main/res/xml
+          cat > src/main/res/xml/accessibility_config.xml <<'__END_OF_FILE__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:description="@string/acc_desc"
+              android:accessibilityEventTypes="typeWindowStateChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagRequestFilterKeyEvents"
+              android:canRequestFilterKeyEvents="true"
+              android:notificationTimeout="100" />
+          __END_OF_FILE__
+
+          mkdir -p src/main/res/values
+          cat > src/main/res/values/strings.xml <<'__END_OF_FILE__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">المعلق العربي</string>
+              <string name="acc_desc">يعرض لوحة المعلقين فوق تطبيق المباراة ويستقبل زر الإظهار من الريموت فقط.</string>
+          </resources>
+          __END_OF_FILE__
+
+          mkdir -p src/main/res/drawable
+          cat > src/main/res/drawable/banner.xml <<'__END_OF_FILE__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="320dp"
+              android:height="180dp"
+              android:viewportWidth="320"
+              android:viewportHeight="180">
+              <path android:fillColor="#0B1220" android:pathData="M0,0h320v180h-320z" />
+              <path android:fillColor="#1D4ED8" android:pathData="M160,20a70,70 0,1 1,-0.1 0z" />
+              <group android:translateX="112" android:translateY="42" android:scaleX="4" android:scaleY="4">
+                  <path android:fillColor="#FFFFFF"
+                      android:pathData="M12,14c1.66,0 2.99,-1.34 2.99,-3L15,5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11L5,11c0,3.41 2.72,6.23 6,6.72L11,21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z" />
+              </group>
+          </vector>
+          __END_OF_FILE__
+
+          mkdir -p src/main/java/com/wolf/commentary
+          cat > src/main/java/com/wolf/commentary/MainActivity.java <<'__END_OF_FILE__'
+          package com.wolf.commentary;
+
+          import android.app.Activity;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.text.InputType;
+          import android.view.KeyEvent;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.Button;
+          import android.widget.CheckBox;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import java.util.ArrayList;
+          import java.util.List;
+
+          public class MainActivity extends Activity {
+
+              /** While true, the remote key goes to this screen so the user can pick a new toggle key. */
+              public static volatile boolean learning = false;
+
+              private TextView svcTv;
+              private TextView keyTv;
+              private EditText tokenEt;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  ScrollView sv = new ScrollView(this);
+                  sv.setBackgroundColor(0xFF0B1220);
+                  LinearLayout col = new LinearLayout(this);
+                  col.setOrientation(LinearLayout.VERTICAL);
+                  col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  col.setPadding(dp(48), dp(28), dp(48), dp(28));
+                  sv.addView(col);
+
+                  col.addView(text("🎙 المعلق العربي", 30, Color.WHITE, true));
+                  col.addView(text("يشغّل صوت المعلق فوق أي تطبيق مباراة، وتتحكم فيه بالريموت", 16, 0xFF94A3B8, false));
+
+                  col.addView(section("١) تفعيل الخدمة"));
+                  svcTv = text("", 18, Color.WHITE, false);
+                  col.addView(svcTv);
+                  col.addView(button("فتح إعدادات إمكانية الوصول", v -> openAccessibility()));
+
+                  col.addView(section("٢) التوكن"));
+                  tokenEt = new EditText(this);
+                  tokenEt.setSingleLine(true);
+                  tokenEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                  tokenEt.setTextColor(Color.WHITE);
+                  tokenEt.setHintTextColor(0xFF64748B);
+                  tokenEt.setHint("اكتب التوكن هنا");
+                  tokenEt.setText(Prefs.token(this));
+                  col.addView(tokenEt, new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                  col.addView(button("حفظ التوكن", v -> {
+                      Prefs.setToken(this, tokenEt.getText().toString().trim());
+                      toast("تم حفظ التوكن ✅");
+                  }));
+
+                  col.addView(section("٣) زر الإظهار والإخفاء"));
+                  keyTv = text("", 18, Color.WHITE, false);
+                  col.addView(keyTv);
+                  col.addView(button("تعلّم زر جديد", v -> {
+                      learning = true;
+                      keyTv.setText("اضغط الآن الزر اللي تبيه في الريموت… (رجوع = إلغاء)");
+                  }));
+
+                  col.addView(section("٤) خيارات"));
+                  CheckBox duck = check("خفض صوت المباراة تلقائيًا لما يشتغل المعلق", Prefs.duck(this));
+                  duck.setOnCheckedChangeListener((c, on) -> Prefs.sp(this).edit().putBoolean("duck", on).apply());
+                  col.addView(duck);
+                  CheckBox colors = check("الأخضر = المعلق التالي • الأحمر = كتم المعلق", Prefs.colorKeys(this));
+                  colors.setOnCheckedChangeListener((c, on) -> Prefs.sp(this).edit().putBoolean("colors", on).apply());
+                  col.addView(colors);
+
+                  col.addView(section("طريقة الاستخدام"));
+                  col.addView(text(
+                          "• شغّل المباراة في تطبيقك\n"
+                                  + "• اضغط زر AUDIO تطلع لوحة المعلقين\n"
+                                  + "• ▲▼ تختار المعلق، و OK تشغّله\n"
+                                  + "• ◀ يقلل التأخير، ▶ يزيده، لين يتطابق الصوت مع الصورة\n"
+                                  + "• AUDIO أو رجوع يخفي اللوحة",
+                          17, 0xFFCBD5E1, false));
+
+                  col.addView(section("إذا ما لقيت الخدمة في الإعدادات (أوامر ADB)"));
+                  TextView adb = text(
+                          "adb shell appops set com.wolf.commentary ACCESS_RESTRICTED_SETTINGS allow\n"
+                                  + "adb shell settings put secure enabled_accessibility_services com.wolf.commentary/.CommentaryService\n"
+                                  + "adb shell settings put secure accessibility_enabled 1",
+                          14, 0xFF86EFAC, false);
+                  adb.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  adb.setTextDirection(View.TEXT_DIRECTION_LTR);
+                  col.addView(adb);
+
+                  setContentView(sv);
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  refresh();
+              }
+
+              private void refresh() {
+                  boolean on = CommentaryService.instance != null;
+                  svcTv.setText(on ? "✅ الخدمة شغالة" : "❌ الخدمة غير مفعّلة — فعّلها من الزر تحت");
+                  svcTv.setTextColor(on ? 0xFF4ADE80 : 0xFFF87171);
+                  keyTv.setText("الزر الحالي: " + keyName(Prefs.toggleKey(this)));
+              }
+
+              static String keyName(int code) {
+                  return KeyEvent.keyCodeToString(code).replace("KEYCODE_", "") + " (" + code + ")";
+              }
+
+              private void openAccessibility() {
+                  try {
+                      startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                  } catch (Exception e) {
+                      toast("ما قدرت أفتح الإعدادات — استخدم أوامر ADB المكتوبة تحت");
+                  }
+              }
+
+              @Override
+              public boolean dispatchKeyEvent(KeyEvent e) {
+                  if (learning) {
+                      int c = e.getKeyCode();
+                      boolean up = e.getAction() == KeyEvent.ACTION_UP;
+                      if (c == KeyEvent.KEYCODE_BACK) {
+                          if (up) {
+                              learning = false;
+                              refresh();
+                          }
+                          return true;
+                      }
+                      boolean nav = c == KeyEvent.KEYCODE_DPAD_UP || c == KeyEvent.KEYCODE_DPAD_DOWN
+                              || c == KeyEvent.KEYCODE_DPAD_LEFT || c == KeyEvent.KEYCODE_DPAD_RIGHT
+                              || c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER;
+                      if (!nav) {
+                          if (up) {
+                              Prefs.sp(this).edit().putInt("toggleKey", c).apply();
+                              learning = false;
+                              refresh();
+                              toast("تم ✅ الزر الجديد: " + keyName(c));
+                          }
+                          return true;
+                      }
+                  }
+                  return super.dispatchKeyEvent(e);
+              }
+
+              @Override
+              protected void onPause() {
+                  super.onPause();
+                  learning = false;
+              }
+
+              // ---------- small UI helpers ----------
+              private int dp(int v) {
+                  return Math.round(v * getResources().getDisplayMetrics().density);
+              }
+
+              private TextView text(String s, int sp, int color, boolean bold) {
+                  TextView t = new TextView(this);
+                  t.setText(s);
+                  t.setTextSize(sp);
+                  t.setTextColor(color);
+                  if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+                  t.setPadding(0, dp(4), 0, dp(4));
+                  return t;
+              }
+
+              private TextView section(String s) {
+                  TextView t = text(s, 20, 0xFF60A5FA, true);
+                  t.setPadding(0, dp(20), 0, dp(6));
+                  return t;
+              }
+
+              private Button button(String s, View.OnClickListener l) {
+                  Button btn = new Button(this);
+                  btn.setText(s);
+                  btn.setAllCaps(false);
+                  btn.setOnClickListener(l);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  lp.topMargin = dp(6);
+                  btn.setLayoutParams(lp);
+                  return btn;
+              }
+
+              private CheckBox check(String s, boolean on) {
+                  CheckBox c = new CheckBox(this);
+                  c.setText(s);
+                  c.setTextColor(Color.WHITE);
+                  c.setTextSize(17);
+                  c.setChecked(on);
+                  return c;
+              }
+
+              private void toast(String s) {
+                  Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+              }
+          }
+
+          /** Saved settings. */
+          final class Prefs {
+              static SharedPreferences sp(Context c) {
+                  return c.getSharedPreferences("cfg", Context.MODE_PRIVATE);
+              }
+
+              static String token(Context c) { return sp(c).getString("token", "9TBI34TC9C"); }
+
+              static void setToken(Context c, String t) { sp(c).edit().putString("token", t).apply(); }
+
+              static int toggleKey(Context c) { return sp(c).getInt("toggleKey", KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK); }
+
+              static long delay(Context c) { return sp(c).getLong("delay", 0L); }
+
+              static void setDelay(Context c, long d) {
+                  sp(c).edit().putLong("delay", Math.max(0L, Math.min(150000L, d))).apply();
+              }
+
+              static int lastChannel(Context c) {
+                  int i = sp(c).getInt("last", 0);
+                  return (i < 0 || i >= Channels.ALL.size()) ? 0 : i;
+              }
+
+              static void setLast(Context c, int i) { sp(c).edit().putInt("last", i).apply(); }
+
+              static boolean duck(Context c) { return sp(c).getBoolean("duck", true); }
+
+              static boolean colorKeys(Context c) { return sp(c).getBoolean("colors", true); }
+          }
+
+          /** Anis FM commentary channels. */
+          final class Channels {
+              static final String BASE = "https://radio.anisfm.vip/live/";
+
+              static final class Ch {
+                  final String group, name, path, low;
+
+                  Ch(String group, String name, String path, String low) {
+                      this.group = group;
+                      this.name = name;
+                      this.path = path;
+                      this.low = low;
+                  }
+              }
+
+              static final List<Ch> ALL = new ArrayList<>();
+
+              private static void add(String g, String n, String p, String low) {
+                  ALL.add(new Ch(g, n, p, low));
+              }
+
+              static {
+                  for (int i = 1; i <= 3; i++) add("ثمانية", "ثمانية " + i, "sa/" + i, null);
+                  for (int i = 1; i <= 6; i++) add("Max", "Max " + i, "mx/" + i, "mx/" + i + "L");
+                  for (int i = 1; i <= 9; i++) add("Sport", "Sport " + i, "pn/" + i, null);
+                  add("شاشا وشاهد", "شاشا", "sha/1", null);
+                  add("شاشا وشاهد", "شاهد", "sha/2", null);
+                  add("Xtra والكأس", "Xtra 1", "sha/XR1", null);
+                  add("Xtra والكأس", "Xtra 2", "sha/XR2", null);
+                  add("Xtra والكأس", "الكأس 1", "sha/K1", null);
+                  add("Xtra والكأس", "الكأس 2", "sha/K2", null);
+                  add("لغات أخرى", "إيطالي 1", "it/1", null);
+                  add("لغات أخرى", "إيطالي 2", "it/2", null);
+                  add("لغات أخرى", "ألماني 1", "gr/1", null);
+                  add("لغات أخرى", "ألماني 2", "gr/2", null);
+                  add("لغات أخرى", "إنجليزي 1", "pn/1EN", null);
+                  add("لغات أخرى", "إنجليزي 2", "pn/2EN", null);
+                  add("لغات أخرى", "فرنسي 1", "pn/1FR", null);
+                  add("لغات أخرى", "فرنسي 2", "pn/2FR", null);
+              }
+
+              static String url(String path, String token) {
+                  return BASE + path + (token == null || token.isEmpty() ? "" : "?token=" + token);
+              }
+          }
+          __END_OF_FILE__
+
+          mkdir -p src/main/java/com/wolf
